@@ -91,8 +91,8 @@ class RiyaOverlayService : Service() {
                 shape = GradientDrawable.RECTANGLE
                 setColor(Color.TRANSPARENT)
                 setStroke(
-                    (7 * resources.displayMetrics.density).toInt(),
-                    Color.parseColor("#66D9FF")
+                    (2f * resources.displayMetrics.density).toInt(),
+                    Color.parseColor("#8CE8FF")
                 )
             }
 
