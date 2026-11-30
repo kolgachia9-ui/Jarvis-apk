@@ -92,7 +92,7 @@ class RiyaOverlayService : Service() {
                 setColor(Color.TRANSPARENT)
                 setStroke(
                     (7 * resources.displayMetrics.density).toInt(),
-                    Color.parseColor("#00E5FF")
+                    Color.parseColor("#66D9FF")
                 )
             }
 
