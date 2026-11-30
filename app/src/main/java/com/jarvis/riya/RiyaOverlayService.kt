@@ -19,6 +19,27 @@ import androidx.core.app.NotificationCompat
 
 class RiyaOverlayService : Service() {
 
+    private val edgeCycleHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val edgeColors = intArrayOf(
+        Color.parseColor("#8CE8FF"),
+        Color.parseColor("#C7B8FF"),
+        Color.parseColor("#FF9ED2"),
+        Color.parseColor("#8CE8FF")
+    )
+    private var edgeColorIdx = 0
+    private val edgeCycleRunnable = object : Runnable {
+        override fun run() {
+            try {
+                val strokePx = (2.5f * resources.displayMetrics.density).toInt()
+                val col = edgeColors[edgeColorIdx % edgeColors.size]
+                edgeColorIdx++
+                (edgeView?.background as? android.graphics.drawable.GradientDrawable)?.setStroke(strokePx, col)
+            } catch (_: Exception) {}
+            edgeCycleHandler.postDelayed(this, 1400L)
+        }
+    }
+
+
     companion object {
         const val ACTION_WAKE_RIYA = "com.jarvis.riya.ACTION_WAKE_RIYA"
         const val ACTION_HIDE_RIYA = "com.jarvis.riya.ACTION_HIDE_RIYA"
@@ -27,7 +48,9 @@ class RiyaOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var edgeView: View? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val hideRunnable = Runnable { setEdgeVisible(false) }
+    private val hideRunnable = Runnable { setEdgeVisible(false)
+        edgeCycleHandler.removeCallbacks(edgeCycleRunnable)
+        edgeCycleHandler.post(edgeCycleRunnable) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -139,6 +162,7 @@ class RiyaOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        edgeCycleHandler.removeCallbacks(edgeCycleRunnable)
         super.onDestroy()
         handler.removeCallbacks(hideRunnable)
         edgeView?.let {
