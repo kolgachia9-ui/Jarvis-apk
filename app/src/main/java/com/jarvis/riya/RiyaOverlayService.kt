@@ -1,5 +1,6 @@
 package com.jarvis.riya
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,7 +16,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.TextView
+import androidx.core.app.NotificationCompat
 
 class RiyaOverlayService : Service() {
 
@@ -26,63 +27,56 @@ class RiyaOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundNotification()
-        addFloatingOrb()
+        startForegroundWithChannel()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)) {
+            addFloatingOrb()
+        }
     }
 
-    private fun startForegroundNotification() {
-        val channelId = "riya_jarvis_channel"
+    private fun startForegroundWithChannel() {
+        val channelId = "riya_overlay_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val chan = NotificationChannel(
+            val channel = NotificationChannel(
                 channelId,
-                "Jarvis & Riya Assistant",
+                "Riya Assistant Service",
                 NotificationManager.IMPORTANCE_LOW
             )
             val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(chan)
+            manager?.createNotificationChannel(channel)
         }
 
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-
-        val notification: Notification = builder
+        val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Riya Active")
-            .setContentText("Home screen overlay ready")
+            .setContentText("Jarvis overlay & voice service running")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            startForeground(
+                1,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
         } else {
             startForeground(1, notification)
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun addFloatingOrb() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
-            return
-        }
-
+        if (orbView != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
-        val orb = TextView(this).apply {
-            text = "Riya"
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            gravity = Gravity.CENTER
+        val sizePx = (64 * resources.displayMetrics.density).toInt()
+        val orb = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#2563EB"))
-                setStroke(4, Color.parseColor("#93C5FD"))
+                setColor(Color.parseColor("#00E5FF"))
             }
         }
 
-        val sizePx = (64 * resources.displayMetrics.density).toInt()
-        val typeFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
             @Suppress("DEPRECATION")
@@ -92,13 +86,13 @@ class RiyaOverlayService : Service() {
         val params = WindowManager.LayoutParams(
             sizePx,
             sizePx,
-            typeFlag,
+            layoutFlag,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = 24
-            y = 240
+            y = 220
         }
 
         var initialX = 0
@@ -110,11 +104,11 @@ class RiyaOverlayService : Service() {
         orb.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    moved = false
                     initialX = params.x
                     initialY = params.y
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
-                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
