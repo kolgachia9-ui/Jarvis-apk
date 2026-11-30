@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        webView.loadUrl("https://apna-actual-url-yahan")
+        webView.loadUrl("http://127.0.0.1:8765")
     }
 
     private fun requestRuntimePermissions() {
