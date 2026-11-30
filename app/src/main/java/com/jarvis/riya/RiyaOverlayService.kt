@@ -1,6 +1,5 @@
 package com.jarvis.riya
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,29 +10,43 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.view.Gravity
-import android.view.MotionEvent
+import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 
 class RiyaOverlayService : Service() {
 
+    companion object {
+        const val ACTION_WAKE_RIYA = "com.jarvis.riya.ACTION_WAKE_RIYA"
+        const val ACTION_HIDE_RIYA = "com.jarvis.riya.ACTION_HIDE_RIYA"
+    }
+
     private var windowManager: WindowManager? = null
-    private var orbView: View? = null
+    private var edgeView: View? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val hideRunnable = Runnable { setEdgeVisible(false) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundWithChannel()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)) {
-            addFloatingOrb()
-        }
+        startAsForeground()
+        prepareHiddenEdgeOverlay()
     }
 
-    private fun startForegroundWithChannel() {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_WAKE_RIYA -> showEdgeForWakeWord()
+            ACTION_HIDE_RIYA -> setEdgeVisible(false)
+            else -> setEdgeVisible(false)
+        }
+        return START_STICKY
+    }
+
+    private fun startAsForeground() {
         val channelId = "riya_overlay_channel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -46,8 +59,8 @@ class RiyaOverlayService : Service() {
         }
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("Riya Active")
-            .setContentText("Jarvis overlay & voice service running")
+            .setContentTitle("Riya Standby")
+            .setContentText("Say 'Riya' to activate")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
@@ -63,8 +76,8 @@ class RiyaOverlayService : Service() {
         }
     }
 
-private fun addFloatingOrb() {
-        if (orbView != null) return
+    private fun prepareHiddenEdgeOverlay() {
+        if (edgeView != null) return
         try {
             windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -77,11 +90,16 @@ private fun addFloatingOrb() {
             val edgeDrawable = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 setColor(Color.TRANSPARENT)
-                setStroke((6 * resources.displayMetrics.density).toInt(), Color.parseColor("#00E5FF"))
+                setStroke(
+                    (7 * resources.displayMetrics.density).toInt(),
+                    Color.parseColor("#00E5FF")
+                )
             }
 
-            val edgeView = View(this).apply {
+            val view = View(this).apply {
                 background = edgeDrawable
+                visibility = View.GONE
+                alpha = 0f
             }
 
             val params = WindowManager.LayoutParams(
@@ -94,18 +112,41 @@ private fun addFloatingOrb() {
                 PixelFormat.TRANSLUCENT
             )
 
-            windowManager?.addView(edgeView, params)
-            orbView = edgeView
+            windowManager?.addView(view, params)
+            edgeView = view
         } catch (_: Exception) {
+        }
+    }
+
+    private fun showEdgeForWakeWord() {
+        prepareHiddenEdgeOverlay()
+        handler.removeCallbacks(hideRunnable)
+        setEdgeVisible(true)
+        handler.postDelayed(hideRunnable, 6000L)
+    }
+
+    private fun setEdgeVisible(visible: Boolean) {
+        edgeView?.let { v ->
+            if (visible) {
+                v.visibility = View.VISIBLE
+                v.animate().alpha(1f).setDuration(220).start()
+            } else {
+                v.animate().alpha(0f).setDuration(220).withEndAction {
+                    v.visibility = View.GONE
+                }.start()
+            }
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        orbView?.let {
+        handler.removeCallbacks(hideRunnable)
+        edgeView?.let {
             try {
                 windowManager?.removeView(it)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
+        edgeView = null
     }
 }

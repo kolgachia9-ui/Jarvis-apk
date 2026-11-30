@@ -6,11 +6,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.speech.tts.TextToSpeech
-import android.webkit.JavascriptInterface
-import java.util.Locale
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -19,10 +18,12 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var tts: TextToSpeech? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,34 +49,66 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
         if (tts == null) {
             tts = TextToSpeech(this) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     val hiRes = tts?.isLanguageAvailable(Locale("hi", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
-                    if (hiRes >= TextToSpeech.LANG_AVAILABLE) {
-                        tts?.language = Locale("hi", "IN")
+                    tts?.language = if (hiRes >= TextToSpeech.LANG_AVAILABLE) {
+                        Locale("hi", "IN")
                     } else {
-                        tts?.language = Locale("en", "IN")
+                        Locale("en", "IN")
                     }
                 }
             }
         }
+
         webView.addJavascriptInterface(object : Any() {
+            @JavascriptInterface
+            fun wakeRiya() {
+                runOnUiThread {
+                    triggerOverlayWake()
+                }
+            }
+
             @JavascriptInterface
             fun speakReply(text: String) {
                 val clean = text.trim()
                 if (clean.isEmpty()) return
                 runOnUiThread {
+                    if (clean.lowercase(Locale.ROOT).contains("riya")) {
+                        triggerOverlayWake()
+                    }
                     try {
                         val hasHindi = clean.any { it.code in 0x0900..0x097F }
                         tts?.language = if (hasHindi) Locale("hi", "IN") else Locale("en", "IN")
-                        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "riya_utt_${System.currentTimeMillis()}")
+                        tts?.speak(
+                            clean,
+                            TextToSpeech.QUEUE_FLUSH,
+                            null,
+                            "riya_utt_${System.currentTimeMillis()}"
+                        )
                     } catch (_: Exception) {
                     }
                 }
             }
         }, "JarvisBridge")
+
         webView.loadUrl("http://127.0.0.1:8765")
+    }
+
+    private fun triggerOverlayWake() {
+        try {
+            val intent = Intent(this, RiyaOverlayService::class.java).apply {
+                action = RiyaOverlayService.ACTION_WAKE_RIYA
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(this, intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun requestRuntimePermissions() {
@@ -102,7 +135,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOverlayServiceSafely() {
-        val intent = Intent(this, RiyaOverlayService::class.java)
+        val intent = Intent(this, RiyaOverlayService::class.java).apply {
+            action = RiyaOverlayService.ACTION_HIDE_RIYA
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ContextCompat.startForegroundService(this, intent)
         } else {
