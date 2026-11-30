@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.speech.tts.TextToSpeech
+import android.webkit.JavascriptInterface
+import java.util.Locale
 import android.os.Bundle
 import android.provider.Settings
 import android.webkit.PermissionRequest
@@ -45,6 +48,33 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        if (tts == null) {
+            tts = TextToSpeech(this) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val hiRes = tts?.isLanguageAvailable(Locale("hi", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
+                    if (hiRes >= TextToSpeech.LANG_AVAILABLE) {
+                        tts?.language = Locale("hi", "IN")
+                    } else {
+                        tts?.language = Locale("en", "IN")
+                    }
+                }
+            }
+        }
+        webView.addJavascriptInterface(object : Any() {
+            @JavascriptInterface
+            fun speakReply(text: String) {
+                val clean = text.trim()
+                if (clean.isEmpty()) return
+                runOnUiThread {
+                    try {
+                        val hasHindi = clean.any { it.code in 0x0900..0x097F }
+                        tts?.language = if (hasHindi) Locale("hi", "IN") else Locale("en", "IN")
+                        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "riya_utt_${System.currentTimeMillis()}")
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }, "JarvisBridge")
         webView.loadUrl("http://127.0.0.1:8765")
     }
 
@@ -78,5 +108,15 @@ class MainActivity : AppCompatActivity() {
         } else {
             startService(intent)
         }
+    }
+
+    override fun onDestroy() {
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
+        super.onDestroy()
     }
 }
