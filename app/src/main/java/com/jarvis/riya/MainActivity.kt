@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        webView.loadUrl("https://apna-url.example")
+        webView.loadUrl("https://apna-asli-url.example")
     }
 
     private fun requestRuntimePermissions() {
